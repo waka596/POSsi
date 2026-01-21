@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>POSデータでめざせ！完売店長シミュレーター</title>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- React & ReactDOM -->
+<script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<!-- Babel (for JSX) -->
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@300;400;700;800&display=swap');
+    body {
+        font-family: 'M PLUS Rounded 1c', sans-serif;
+    }
+    /* アニメーション定義 */
+    @keyframes bounce {
+        0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+        50% { transform: none; animation-timing-function: cubic-bezier(0,0,0.2,1); }
+    }
+    .animate-bounce { animation: bounce 1s infinite; }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: .5; }
+    }
+    .animate-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fadeIn { animation: fadeIn 0.5s ease-out forwards; }
+</style>
+
+copy
+</head>
+<body class="bg-slate-100 text-slate-800">
+<div id="root"></div>
+
+<script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // --- アイコンコンポーネント (SVG定義) ---
+    // lucide-reactの代わりにSVGを直接定義して依存関係を排除
+    const IconBase = ({ children, className = "", size = 24, color = "currentColor" }) => (
+        <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+            {children}
+        </svg>
+    );
+
+    const ShoppingCart = (props) => <IconBase {...props}><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></IconBase>;
+    const Sun = (props) => <IconBase {...props}><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></IconBase>;
+    const CloudRain = (props) => <IconBase {...props}><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M8 19v2"/><path d="M8 13v2"/><path d="M16 19v2"/><path d="M16 13v2"/><path d="M12 21v2"/><path d="M12 15v2"/></IconBase>;
+    const ThermometerSun = (props) => <IconBase {...props}><path d="M12 9a4 4 0 0 0-2 7.5"/><path d="M12 3v2"/><path d="M6.6 18.4l-1.4 1.4"/><path d="M20 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></IconBase>;
+    const TrendingUp = (props) => <IconBase {...props}><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></IconBase>;
+    const BarChart3 = (props) => <IconBase {...props}><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></IconBase>;
+    const Users = (props) => <IconBase {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></IconBase>;
+    const Lightbulb = (props) => <IconBase {...props}><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2 1.5-3.5 0-2.2-1.8-4-4-4-2.2 0-4 1.8-4 4 0 1.5.5 2.5 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></IconBase>;
+    const ArrowRight = (props) => <IconBase {...props}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></IconBase>;
+    const RefreshCw = (props) => <IconBase {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></IconBase>;
+    const CheckCircle = (props) => <IconBase {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>;
+    const Package = (props) => <IconBase {...props}><path d="m16.5 9.4-9-5.19"/><path d="m21 16-9 5.19-9-5.19"/><path d="m3.11 8 9 5.19 9-5.19"/><path d="m12 21v-9"/><path d="M12 3 3.11 8l8.89 5.21L21 8Z"/><path d="M12 3v9"/></IconBase>;
+    const Truck = (props) => <IconBase {...props}><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></IconBase>;
+    const Trash2 = (props) => <IconBase {...props}><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></IconBase>;
+    const Trophy = (props) => <IconBase {...props}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></IconBase>;
+    const AlertTriangle = (props) => <IconBase {...props}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></IconBase>;
+    const Frown = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></IconBase>;
+
+
+    // --- 定数・データ定義 ---
+
+    const ITEMS = [
+        { id: 'melon', name: 'メロンパン', price: 150, cost: 80, category: '菓子パン', color: 'bg-yellow-100 border-yellow-400', baseProb: 0.30 },
+        { id: 'sandwich', name: 'サンドイッチ', price: 300, cost: 180, category: '調理パン', color: 'bg-green-100 border-green-400', baseProb: 0.20 },
+        { id: 'curry', name: 'カレーパン', price: 200, cost: 100, category: '調理パン', color: 'bg-orange-100 border-orange-400', baseProb: 0.25 },
+        { id: 'croissant', name: 'クロワッサン', price: 180, cost: 90, category: '食事パン', color: 'bg-amber-100 border-amber-400', baseProb: 0.15 },
+        { id: 'juice', name: 'りんごジュース', price: 120, cost: 50, category: 'ドリンク', color: 'bg-red-100 border-red-400', baseProb: 0.10 },
+    ];
+
+    const WEATHERS = [
+        { id: 'sunny', name: '晴れ', Icon: Sun, color: 'text-orange-500', desc: 'お出かけ日和！全体的によく売れます。', factor: 1.2 },
+        { id: 'rainy', name: '雨', Icon: CloudRain, color: 'text-blue-500', desc: '足元が悪いね。お客さんは少し減るかも。', factor: 0.7 },
+        { id: 'hot', name: '猛暑', Icon: ThermometerSun, color: 'text-red-600', desc: '暑すぎる！パンは売れにくいけどドリンクはチャンス？', factor: 0.8 },
+    ];
+
+    const TIME_SLOTS = [
+        '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'
+    ];
+
+    const MAX_DAYS = 3;
+    const SIMULATION_TICK_MS = 200; // シミュレーション速度
+
+    // --- ユーティリティ ---
+
+    const Card = ({ children, className = '' }) => (
+        <div className={`bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden ${className}`}>
+            {children}
+        </div>
+    );
+
+    const Button = ({ onClick, children, variant = 'primary', className = '', disabled = false }) => {
+        const baseStyle = "px-4 py-3 rounded-lg font-bold transition-all transform active:scale-95 flex items-center justify-center gap-2";
+        const variants = {
+            primary: "bg-blue-500 hover:bg-blue-600 text-white shadow-md border-b-4 border-blue-700 active:border-b-0 active:translate-y-1",
+            success: "bg-green-500 hover:bg-green-600 text-white shadow-md border-b-4 border-green-700 active:border-b-0 active:translate-y-1",
+            warning: "bg-amber-400 hover:bg-amber-500 text-slate-900 shadow-md border-b-4 border-amber-600 active:border-b-0 active:translate-y-1",
+            outline: "border-2 border-slate-300 hover:bg-slate-50 text-slate-600",
+            danger: "bg-red-500 hover:bg-red-600 text-white shadow-md border-b-4 border-red-700 active:border-b-0 active:translate-y-1",
+        };
+        return (
+            <button 
+            onClick={onClick} 
+            disabled={disabled}
+            className={`${baseStyle} ${variants[variant]} ${disabled ? 'opacity-50 cursor-not-allowed active:none' : ''} ${className}`}
+            >
+            {children}
+            </button>
+        );
+    };
+
+    // --- メインアプリ ---
+
+    function App() {
+        const [phase, setPhase] = useState('start'); // start, simulation, result, order, finalResult
+        const [day, setDay] = useState(1);
+        const [weather, setWeather] = useState(WEATHERS[0]);
+        const [nextWeather, setNextWeather] = useState(WEATHERS[0]);
+        
+        // 在庫・売上状態
+        const [inventory, setInventory] = useState({}); // { itemId: count }
+        const [salesLog, setSalesLog] = useState([]); // その日の売上ログ
+        const [missedSales, setMissedSales] = useState({}); // { itemId: count } 機会損失
+        const [dailyStats, setDailyStats] = useState([]); // 過去の日の成績
+        
+        // シミュレーション制御
+        const [currentTimeIndex, setCurrentTimeIndex] = useState(0);
+        const [tickCount, setTickCount] = useState(0); // 時間帯内での進行度
+        const [isPlaying, setIsPlaying] = useState(false);
+        const [showAIAdvice, setShowAIAdvice] = useState(false);
+        const logEndRef = useRef(null);
+        
+        // 発注画面用State
+        const [orderQuantities, setOrderQuantities] = useState({});
+
+        // ログ自動スクロール
+        useEffect(() => {
+            logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, [salesLog]);
+
+        // 初期化（ゲーム開始）
+        const startGame = () => {
+            setDay(1);
+            setDailyStats([]);
+            setWeather(getRandomWeather());
+            setNextWeather(getRandomWeather());
+            // 1日目は自動で在庫セット
+            const initialInventory = {};
+            ITEMS.forEach(item => {
+                initialInventory[item.id] = 10; // 一律10個
+            });
+            setInventory(initialInventory);
+            setOrderQuantities(initialInventory);
+            setMissedSales({});
+            setPhase('order'); 
+        };
+
+        const getRandomWeather = () => WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+
+        // 1日の開始処理（シミュレーション開始）
+        const startDaySimulation = () => {
+            setSalesLog([]);
+            setMissedSales({});
+            setCurrentTimeIndex(0);
+            setTickCount(0);
+            setPhase('simulation');
+            setIsPlaying(true);
+            setShowAIAdvice(false);
+        };
+
+        // 自動販売ロジック
+        const processAutoSales = () => {
+            const currentSales = [];
+            const newMissed = { ...missedSales };
+            const newInventory = { ...inventory };
+            let somethingHappened = false;
+
+            ITEMS.forEach(item => {
+                // 販売確率計算
+                let prob = item.baseProb * weather.factor;
+                
+                // 天気×カテゴリの特別補正
+                if (weather.id === 'hot' && item.category === 'ドリンク') prob *= 1.5;
+                if (weather.id === 'hot' && item.category !== 'ドリンク') prob *= 0.8;
+                if (weather.id === 'rainy') prob *= 0.9;
+
+                // 確率判定
+                if (Math.random() < prob) {
+                    if (newInventory[item.id] > 0) {
+                    // 売れた！
+                    newInventory[item.id]--;
+                    currentSales.push({
+                        id: Date.now() + Math.random(),
+                        itemId: item.id,
+                        itemName: item.name,
+                        price: item.price,
+                        timeSlot: TIME_SLOTS[currentTimeIndex],
+                        type: 'sale'
+                    });
+                    somethingHappened = true;
+                    } else {
+                    // 売り切れ（機会損失）
+                    newMissed[item.id] = (newMissed[item.id] || 0) + 1;
+                    if (Math.random() < 0.3) {
+                        currentSales.push({
+                            id: Date.now() + Math.random(),
+                            itemId: item.id,
+                            itemName: item.name,
+                            price: 0,
+                            timeSlot: TIME_SLOTS[currentTimeIndex],
+                            type: 'miss'
+                        });
+                        somethingHappened = true;
+                    }
+                    }
+                }
+            });
+
+            if (somethingHappened) {
+                setInventory(newInventory);
+                setSalesLog(prev => [...prev, ...currentSales]);
+                setMissedSales(newMissed);
+            }
+        };
+
+        // シミュレーションループ
+        useEffect(() => {
+            let timer;
+            if (isPlaying && phase === 'simulation') {
+                timer = setInterval(() => {
+                    // 販売処理
+                    processAutoSales();
+
+                    // 時間進行
+                    setTickCount(prev => {
+                    if (prev >= 10) { // 1つの時間帯の長さ
+                        if (currentTimeIndex < TIME_SLOTS.length - 1) {
+                        setCurrentTimeIndex(idx => idx + 1);
+                        return 0;
+                        } else {
+                        finishDay();
+                        return prev;
+                        }
+                    }
+                    return prev + 1;
+                    });
+
+                }, SIMULATION_TICK_MS);
+            }
+            return () => clearInterval(timer);
+        }, [isPlaying, phase, currentTimeIndex, inventory, missedSales, weather]); 
+
+        // 1日の終了処理
+        const finishDay = () => {
+            setIsPlaying(false);
+            setTimeout(() => setPhase('result'), 1000); 
+        };
+
+        // --- 分析・計算ロジック ---
+
+        // 当日の集計
+        const currentDayStats = useMemo(() => {
+            const salesTotal = salesLog.filter(s => s.type === 'sale').reduce((sum, item) => sum + item.price, 0);
+            
+            const costTotal = ITEMS.reduce((sum, item) => {
+                const soldCount = salesLog.filter(s => s.itemId === item.id && s.type === 'sale').length;
+                const wasteCount = inventory[item.id] || 0;
+                return sum + ((soldCount + wasteCount) * item.cost);
+            }, 0);
+
+            const wasteLoss = ITEMS.reduce((sum, item) => {
+                const wasteCount = inventory[item.id] || 0;
+                return sum + (wasteCount * item.cost);
+            }, 0);
+
+            const profit = salesTotal - costTotal;
+
+            const missedOpportunityAmount = ITEMS.reduce((sum, item) => {
+                const missedCount = missedSales[item.id] || 0;
+                return sum + (missedCount * (item.price - item.cost));
+            }, 0);
+
+            return {
+                salesTotal,
+                costTotal,
+                wasteLoss,
+                profit,
+                missedOpportunityAmount
+            };
+        }, [salesLog, inventory, missedSales]);
+
+        // ABC分析
+        const abcAnalysis = useMemo(() => {
+            const summary = ITEMS.map(item => {
+                const soldCount = salesLog.filter(s => s.itemId === item.id && s.type === 'sale').length;
+                const totalSales = soldCount * item.price;
+                const wasteCount = inventory[item.id] || 0;
+                const missedCount = missedSales[item.id] || 0;
+                return { ...item, soldCount, totalSales, wasteCount, missedCount };
+            }).sort((a, b) => b.soldCount - a.soldCount);
+
+            const totalSalesAll = summary.reduce((acc, cur) => acc + cur.totalSales, 0);
+            let currentSum = 0;
+
+            return summary.map((item, index) => {
+                currentSum += item.totalSales;
+                const percentage = totalSalesAll === 0 ? 0 : (currentSum / totalSalesAll) * 100;
+                let rank = 'C';
+                let rankColor = 'bg-slate-200 text-slate-600';
+
+                if (item.totalSales > 0) {
+                    if (percentage <= 70 || index === 0) {
+                    rank = 'A'; // 売れ筋
+                    rankColor = 'bg-red-100 text-red-600 border-red-200';
+                    } else if (percentage <= 90) {
+                    rank = 'B'; // 普通
+                    rankColor = 'bg-yellow-100 text-yellow-600 border-yellow-200';
+                    } else {
+                    rank = 'C'; // 死に筋
+                    rankColor = 'bg-blue-100 text-blue-600 border-blue-200';
+                    }
+                } else {
+                    if (item.missedCount > 5) {
+                        rank = 'A'; // 潜在的A
+                        rankColor = 'bg-purple-100 text-purple-600 border-purple-200';
+                    }
+                }
+                return { ...item, rank, rankColor };
+            });
+        }, [salesLog, inventory, missedSales]);
+
+        // 次の日へ
+        const proceedToNextDay = () => {
+            setDailyStats(prev => [
+                ...prev, 
+                {
+                    day,
+                    weather,
+                    ...currentDayStats,
+                    details: abcAnalysis
+                }
+            ]);
+
+            if (day < MAX_DAYS) {
+                setDay(d => d + 1);
+                setWeather(nextWeather);
+                setNextWeather(getRandomWeather());
+                setPhase('order');
+            } else {
+                setPhase('finalResult');
+            }
+        };
+
+        const completeOrder = () => {
+            setInventory(orderQuantities);
+            startDaySimulation();
+        };
+
+        const applyAIAdvice = () => {
+            const suggestedOrders = {};
+            if (dailyStats.length === 0) {
+                ITEMS.forEach(item => {
+                    let base = 15;
+                    if (weather.id === 'rainy') base = 10;
+                    if (weather.id === 'hot' && item.category === 'ドリンク') base = 25;
+                    suggestedOrders[item.id] = base;
+                });
+            } else {
+                abcAnalysis.forEach(item => {
+                    let demand = item.soldCount + item.missedCount;
+                    if (demand === 0) demand = 5; 
+
+                    let weatherFactor = 1.0;
+                    if (weather.id === 'rainy') weatherFactor = 0.8;
+                    if (weather.id === 'sunny') weatherFactor = 1.1;
+                    if (weather.id === 'hot') {
+                        if (item.category === 'ドリンク') weatherFactor = 1.6;
+                        else if (item.category === '菓子パン' || item.category === '調理パン') weatherFactor = 0.8;
+                    }
+
+                    if (item.rank === 'A') weatherFactor *= 1.1;
+                    if (item.rank === 'C') weatherFactor *= 0.7;
+
+                    suggestedOrders[item.id] = Math.round(demand * weatherFactor);
+                });
+            }
+            setOrderQuantities(suggestedOrders);
+            setShowAIAdvice(true);
+        };
+
+        // --- 画面レンダリング ---
+
+        if (phase === 'start') {
+            return (
+                <div className="min-h-screen bg-sky-50 flex items-center justify-center p-4 font-sans">
+                    <Card className="max-w-2xl w-full p-8 text-center space-y-6">
+                        <div className="flex justify-center mb-4">
+                            <div className="bg-orange-100 p-6 rounded-full animate-bounce">
+                                <Trophy size={64} className="text-orange-500" />
+                            </div>
+                        </div>
+                        <h1 className="text-4xl font-black text-slate-800">
+                            <span className="text-blue-500 text-2xl block mb-2">自動来店モード搭載！</span>
+                            完売店長シミュレーター
+                        </h1>
+                        <p className="text-lg text-slate-600">
+                            あなたはパン屋さんの店長です。<br/>
+                            天気予報を見て「仕入れ（発注）」を決めたら、あとは見守るだけ！<br/>
+                            <span className="font-bold text-red-500">「売り切れ（チャンスロス）」</span>と
+                            <span className="font-bold text-blue-500">「売れ残り（廃棄ロス）」</span>
+                            の両方を減らして、完売を目指そう！
+                        </p>
+                        
+                        <Button onClick={startGame} className="w-full py-4 text-xl">
+                            3日間の経営スタート！ <ArrowRight />
+                        </Button>
+                    </Card>
+                </div>
+            );
+        }
+
+        if (phase === 'order') {
+            return (
+                <div className="min-h-screen bg-indigo-50 p-4 font-sans pb-24">
+                    <header className="max-w-4xl mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm">
+                        <div className="font-bold text-slate-700 text-lg">
+                            {day}日目の仕入れ（発注）
+                        </div>
+                        <div className="flex items-center gap-3 bg-indigo-100 px-4 py-2 rounded-lg">
+                            <span className="text-sm font-bold text-indigo-900">本日の予報:</span>
+                            <div className="flex items-center gap-2 font-bold text-indigo-700">
+                                <weather.Icon className={weather.color} />
+                                {weather.name}
+                            </div>
+                        </div>
+                    </header>
+
+                    <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-4">
+                            <Card className="p-6 bg-gradient-to-br from-indigo-500 to-purple-600 text-white border-none">
+                                <h3 className="font-bold mb-2 flex items-center gap-2">
+                                    <Lightbulb size={20} className="text-yellow-300" /> 店長のヒント
+                                </h3>
+                                <p className="text-sm opacity-90 mb-4">
+                                    {weather.desc}<br/>
+                                    {day === 1 ? '初日は少し多めに仕入れて様子を見よう！' : '昨日のデータ（完売や売れ残り）を参考にしよう。'}
+                                </p>
+                                <button 
+                                    onClick={applyAIAdvice}
+                                    className="w-full bg-white text-indigo-600 font-bold py-2 rounded-lg shadow hover:bg-indigo-50 transition-colors flex items-center justify-center gap-2"
+                                >
+                                    <Lightbulb size={18} /> AIにおすすめを聞く
+                                </button>
+                                {showAIAdvice && (
+                                    <div className="mt-3 text-xs bg-black/20 p-2 rounded animate-fadeIn">
+                                    AI: 「天気と過去データから予測しました！特に天気に注目しています。」
+                                    </div>
+                                )}
+                            </Card>
+                        </div>
+
+                        <div className="md:col-span-2 space-y-4">
+                            {ITEMS.map(item => {
+                            const prevStats = dailyStats.length > 0 ? dailyStats[dailyStats.length - 1].details.find(d => d.id === item.id) : null;
+                            
+                            return (
+                            <Card key={item.id} className="p-4 flex items-center justify-between">
+                                <div className="flex items-center gap-4">
+                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center font-bold text-2xl shadow-sm bg-white border-2 ${item.color.replace('bg-', 'border-').split(' ')[1]}`}>
+                                    {item.category === 'ドリンク' ? '🧃' : '🥐'}
+                                </div>
+                                <div>
+                                    <div className="font-bold text-slate-800 text-lg">{item.name}</div>
+                                    {prevStats && (
+                                    <div className="text-xs text-slate-500 flex gap-2">
+                                        <span>昨日売上: {prevStats.soldCount}</span>
+                                        {prevStats.wasteCount > 0 && <span className="text-blue-600">余り: {prevStats.wasteCount}</span>}
+                                        {prevStats.missedCount > 0 && <span className="text-red-600 font-bold">不足: {prevStats.missedCount}</span>}
+                                    </div>
+                                    )}
+                                </div>
+                                </div>
+                                
+                                <div className="flex items-center gap-3">
+                                <button 
+                                    onClick={() => setOrderQuantities(prev => ({...prev, [item.id]: Math.max(0, (prev[item.id]||0) - 1)}))}
+                                    className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xl flex items-center justify-center transition-colors"
+                                >
+                                    -
+                                </button>
+                                <div className="w-16 text-center">
+                                    <div className="text-3xl font-bold text-slate-800 font-mono">
+                                    {orderQuantities[item.id] || 0}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">発注数</div>
+                                </div>
+                                <button 
+                                    onClick={() => setOrderQuantities(prev => ({...prev, [item.id]: (prev[item.id]||0) + 1}))}
+                                    className="w-10 h-10 rounded-full bg-blue-100 hover:bg-blue-200 text-blue-600 font-bold text-xl flex items-center justify-center transition-colors"
+                                >
+                                    +
+                                </button>
+                                </div>
+                            </Card>
+                            )})}
+                        </div>
+                    </div>
+
+                    <div className="fixed bottom-6 left-0 right-0 px-4 flex justify-center">
+                        <Button onClick={completeOrder} variant="success" className="w-full max-w-md shadow-2xl py-4 text-xl animate-pulse">
+                            <Truck className="mr-2" /> 仕入れ完了！開店する
+                        </Button>
+                    </div>
+                </div>
+            );
+        }
+
+        if (phase === 'simulation') {
+            return (
+                <div className="min-h-screen bg-slate-100 p-4 font-sans flex flex-col">
+                    <header className="bg-white p-4 rounded-xl shadow-sm mb-4 flex justify-between items-center sticky top-0 z-10">
+                        <div className="flex items-center gap-4">
+                            <div className="bg-blue-600 text-white px-4 py-1 rounded-full text-lg font-bold animate-pulse">
+                                営業中...
+                            </div>
+                            <div className="flex items-center gap-2 text-slate-700 font-bold bg-slate-100 px-3 py-1 rounded-lg">
+                                <weather.Icon className={weather.color} />
+                                <span>{weather.name}</span>
+                            </div>
+                        </div>
+                        <div className="text-3xl font-black font-mono text-slate-800 tracking-widest">
+                            {TIME_SLOTS[currentTimeIndex]}
+                        </div>
+                        <div className="text-right">
+                            <div className="text-sm text-slate-500">現在の売上</div>
+                            <div className="text-xl font-bold text-blue-600">
+                                ¥{salesLog.filter(s => s.type === 'sale').reduce((sum, s) => sum + s.price, 0).toLocaleString()}
+                            </div>
+                        </div>
+                    </header>
+
+                    <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4 pb-48 md:pb-0">
+                        <div className="md:col-span-2 bg-white p-6 rounded-xl shadow-lg border border-slate-200">
+                            <h2 className="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
+                                <Users size={20} /> 店内の様子（自動で売れていきます）
+                            </h2>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                {ITEMS.map(item => {
+                                    const stock = inventory[item.id] || 0;
+                                    const missed = missedSales[item.id] || 0;
+                                    const isSoldOut = stock <= 0;
+                                    const maxStock = (orderQuantities[item.id] || 1);
+                                    const stockPercent = (stock / maxStock) * 100;
+                                    
+                                    return (
+                                    <div
+                                        key={item.id}
+                                        className={`relative p-4 rounded-xl border-2 transition-all h-40 flex flex-col justify-between overflow-hidden
+                                        ${isSoldOut ? 'bg-slate-100 border-slate-300' : `${item.color} border-transparent`}
+                                        `}
+                                    >
+                                        <div className="absolute bottom-0 left-0 right-0 h-2 bg-white/50">
+                                        <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${stockPercent}%` }}></div>
+                                        </div>
+
+                                        <div className="flex justify-between items-start z-10">
+                                            <span className="text-sm font-bold bg-white/80 px-2 py-0.5 rounded text-slate-600">¥{item.price}</span>
+                                            <span className={`text-xs font-bold px-2 py-0.5 rounded shadow-sm ${isSoldOut ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`}>
+                                            残 {stock}
+                                            </span>
+                                        </div>
+                                        
+                                        <div className="z-10 text-center">
+                                        <span className="text-lg font-bold text-slate-800 leading-tight block mb-1">
+                                            {item.name}
+                                        </span>
+                                        {isSoldOut ? (
+                                            <div className="text-red-600 font-bold bg-white/90 px-2 py-1 rounded inline-block text-sm animate-bounce">
+                                            SOLD OUT!
+                                            </div>
+                                        ) : (
+                                            <div className="text-slate-500 text-xs">販売中...</div>
+                                        )}
+                                        </div>
+                                        
+                                        {missed > 0 && (
+                                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-red-500/20 font-black text-6xl pointer-events-none">
+                                            ×
+                                        </div>
+                                        )}
+                                        
+                                        {missed > 0 && (
+                                            <div className="absolute bottom-4 right-2 text-xs font-bold text-red-600 bg-red-100 px-1 rounded">
+                                            逃した客: {missed}人
+                                            </div>
+                                        )}
+                                    </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="mt-4 text-center text-slate-500 text-sm animate-pulse">
+                                現在 {TIME_SLOTS[currentTimeIndex]} ... お客さんが来店中 ...
+                            </div>
+                        </div>
+
+                        <div className="bg-slate-800 text-green-400 p-4 rounded-xl shadow-inner font-mono flex flex-col h-64 md:h-auto">
+                            <div className="border-b border-slate-600 pb-2 mb-2 text-center font-bold flex justify-between">
+                                <span>POSリアルタイムログ</span>
+                                <span className="text-xs text-red-400 animate-pulse">● LIVE</span>
+                            </div>
+                            <div className="flex-1 overflow-y-auto space-y-2 text-sm">
+                                {salesLog.length === 0 && <div className="text-slate-500 text-center mt-4">開店しました</div>}
+                                {salesLog.map((log) => (
+                                    <div key={log.id} className={`flex justify-between border-b border-slate-700 pb-1 ${log.type === 'miss' ? 'text-red-400' : ''}`}>
+                                    <span>{log.timeSlot}</span>
+                                    <span className="truncate flex-1 mx-2">
+                                        {log.itemName}
+                                        {log.type === 'miss' && <span className="text-xs ml-1 font-bold">[品切れ!]</span>}
+                                    </span>
+                                    <span>{log.type === 'sale' ? `¥${log.price}` : '---'}</span>
+                                    </div>
+                                ))}
+                                <div ref={logEndRef} />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        if (phase === 'result') {
+            return (
+                <div className="min-h-screen bg-slate-50 p-4 font-sans">
+                    <div className="max-w-4xl mx-auto space-y-6">
+                        <header className="text-center py-4">
+                            <div className="inline-block bg-blue-600 text-white px-6 py-2 rounded-full text-xl font-bold shadow-lg mb-2">
+                                {day}日目 営業終了
+                            </div>
+                            <h2 className="text-2xl font-bold text-slate-700">本日の経営レポート</h2>
+                        </header>
+
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <Card className="p-4 bg-blue-50 border-blue-200">
+                                <div className="text-slate-500 text-xs mb-1">売上</div>
+                                <div className="text-2xl font-bold text-blue-600">¥{currentDayStats.salesTotal.toLocaleString()}</div>
+                            </Card>
+                            <Card className="p-4 bg-red-50 border-red-200">
+                                <div className="text-slate-500 text-xs mb-1">コスト(仕入れ)</div>
+                                <div className="text-2xl font-bold text-red-600">-¥{currentDayStats.costTotal.toLocaleString()}</div>
+                            </Card>
+                            <Card className="p-4 bg-orange-50 border-orange-200">
+                                <div className="text-slate-500 text-xs mb-1 font-bold">利益</div>
+                                <div className={`text-3xl font-black ${currentDayStats.profit >= 0 ? 'text-orange-600' : 'text-slate-600'}`}>
+                                    ¥{currentDayStats.profit.toLocaleString()}
+                                </div>
+                            </Card>
+                            <Card className="p-4 bg-gray-100 border-gray-300 relative overflow-hidden">
+                                <div className="text-slate-500 text-xs mb-1 font-bold">逃した利益 (機会損失)</div>
+                                <div className="text-2xl font-bold text-slate-500">
+                                    ¥{currentDayStats.missedOpportunityAmount.toLocaleString()}
+                                </div>
+                                <div className="text-[10px] text-red-500 font-bold">
+                                    ※売り切れなければ稼げた金額
+                                </div>
+                                <Frown className="absolute -bottom-4 -right-4 text-gray-200 w-24 h-24" />
+                            </Card>
+                        </div>
+
+                        <Card className="p-6">
+                            <h3 className="font-bold text-slate-700 mb-4 flex items-center gap-2">
+                                <Users size={20} /> データ振り返り（次に活かそう！）
+                            </h3>
+                            
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="text-slate-500 border-b border-slate-200">
+                                    <tr>
+                                        <th className="p-2">ランク</th>
+                                        <th className="p-2">商品名</th>
+                                        <th className="p-2 text-center">結果</th>
+                                        <th className="p-2 text-left">AI店長の一言</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                    {abcAnalysis.map((item) => (
+                                        <tr key={item.id} className="hover:bg-slate-50">
+                                        <td className="p-2">
+                                            <span className={`inline-block w-6 h-6 rounded text-center text-xs font-bold leading-6 ${item.rankColor}`}>
+                                            {item.rank}
+                                            </span>
+                                        </td>
+                                        <td className="p-2 font-bold text-slate-700">{item.name}</td>
+                                        <td className="p-2 text-center">
+                                            <div className="flex flex-col gap-1 items-center">
+                                            <span className="font-mono font-bold text-lg">{item.soldCount}個売</span>
+                                            {item.missedCount > 0 && <span className="text-xs bg-red-100 text-red-600 px-1 rounded font-bold">不足: {item.missedCount}</span>}
+                                            {item.wasteCount > 0 && <span className="text-xs bg-blue-100 text-blue-600 px-1 rounded">余り: {item.wasteCount}</span>}
+                                            </div>
+                                        </td>
+                                        <td className="p-2 text-xs text-slate-500">
+                                            {item.missedCount > 0 && <span className="text-red-500 font-bold">チャンスロス発生！次はもっと仕入れよう。</span>}
+                                            {item.wasteCount > 5 && <span className="text-blue-500">余りすぎかも。天気を見て調整した？</span>}
+                                            {item.wasteCount === 0 && item.missedCount === 0 && <span className="text-green-600 font-bold">お見事！完璧な読みです！</span>}
+                                        </td>
+                                        </tr>
+                                    ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </Card>
+
+                        <div className="flex justify-center pt-4">
+                            <Button onClick={proceedToNextDay} className="w-full max-w-md py-4 text-xl shadow-xl animate-bounce">
+                                {day < MAX_DAYS ? '次の日の準備へ進む' : '最終結果を見る'} <ArrowRight />
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        if (phase === 'finalResult') {
+            const totalProfit = dailyStats.reduce((sum, d) => sum + d.profit, 0);
+            const totalWaste = dailyStats.reduce((sum, d) => sum + d.wasteLoss, 0);
+            const totalMissed = dailyStats.reduce((sum, d) => sum + d.missedOpportunityAmount, 0);
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-orange-100 to-yellow-50 flex items-center justify-center p-4 font-sans">
+                    <Card className="max-w-2xl w-full p-8 text-center space-y-8 border-none shadow-2xl">
+                        <div>
+                            <div className="inline-block bg-yellow-400 p-4 rounded-full mb-4 shadow-lg animate-bounce">
+                                <Trophy size={48} className="text-white" />
+                            </div>
+                            <h1 className="text-3xl font-black text-slate-800 mb-2">3日間の経営終了！</h1>
+                            <p className="text-slate-600">あなたの店長としての総合スコア</p>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-4">
+                            <div className="bg-white p-4 rounded-xl border border-slate-200">
+                                <div className="text-xs text-slate-500">トータル利益</div>
+                                <div className="text-2xl font-black text-orange-500">¥{totalProfit.toLocaleString()}</div>
+                            </div>
+                            <div className="bg-white p-4 rounded-xl border border-slate-200">
+                                <div className="text-xs text-slate-500">トータル廃棄</div>
+                                <div className="text-2xl font-black text-blue-500">¥{totalWaste.toLocaleString()}</div>
+                            </div>
+                            <div className="bg-white p-4 rounded-xl border border-slate-200">
+                                <div className="text-xs text-slate-500">トータル機会損失</div>
+                                <div className="text-2xl font-black text-red-500">¥{totalMissed.toLocaleString()}</div>
+                            </div>
+                        </div>
+
+                        <div className="bg-white p-6 rounded-xl border-2 border-dashed border-slate-300 text-left space-y-4">
+                            <h3 className="font-bold text-slate-700 border-b pb-2">店長へのフィードバック</h3>
+                            
+                            {totalMissed > totalWaste ? (
+                            <div className="flex items-start gap-3">
+                                <AlertTriangle className="text-red-500 shrink-0" />
+                                <div>
+                                <span className="font-bold text-red-600">もったいない！</span><br/>
+                                売り切れ（機会損失）が多かったようです。もっと強気に仕入れていれば、利益はもっと伸びたはず！
+                                </div>
+                            </div>
+                            ) : (
+                            <div className="flex items-start gap-3">
+                                <CheckCircle className="text-green-500 shrink-0" />
+                                <div>
+                                <span className="font-bold text-green-600">堅実な経営！</span><br/>
+                                在庫をしっかりコントロールできましたね。次はもう少し攻めてみて、ギリギリ完売を狙ってみましょう。
+                                </div>
+                            </div>
+                            )}
+
+                            <div className="flex items-start gap-3">
+                            <TrendingUp className="text-blue-500 shrink-0" />
+                            <div>
+                                <span className="font-bold text-blue-600">POSデータ経営の極意</span><br/>
+                                「売れた数」だけでなく「売れなかった数（機会損失）」を見るのが本当のデータ活用です。見えない数字を想像できるようになりましたね！
+                            </div>
+                            </div>
+                        </div>
+
+                        <Button onClick={() => setPhase('start')} variant="outline" className="w-full">
+                            <RefreshCw size={16} /> タイトルに戻る
+                        </Button>
+                    </Card>
+                </div>
+            );
+        }
+
+        return null;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+</script>
+
+copy
+</body>
+</html>
